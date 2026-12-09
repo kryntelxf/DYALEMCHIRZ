@@ -1,104 +1,124 @@
-# DYALEMCHIRZ CI workflow
 name: DYALEMCHIRZ CI
 
 on:
   push:
-    branches: [ master, main, phase-* ]
+    branches: [master, main, phase-*]
   pull_request:
-    branches: [ master, main ]
+    branches: [master, main]
 
-env:
-  GO_VERSION: '1.26.0'
+permissions:
+  contents: read
 
 jobs:
   check-dya:
-    name: Check DYALEMCHIRZ directory
+    name: Check DYALEMCHIRZ Directory
     runs-on: ubuntu-latest
     outputs:
       exists: ${{ steps.check.outputs.exists }}
     steps:
       - uses: actions/checkout@v4
+
       - id: check
+        shell: bash
         run: |
-          if [ -d "dya" ] && [ -f "dya/cmd/dya-controller/main.go" ]; then
-            echo "exists=true" >> $GITHUB_OUTPUT
-            echo "✅ dya directory found"
+          if [[ -f "dya/go.mod" ]] && \
+             [[ -f "dya/cmd/dya-controller/main.go" ]] && \
+             [[ -f "dya/cmd/dya-cli/main.go" ]]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "DYALEMCHIRZ source structure found."
           else
-            echo "exists=false" >> $GITHUB_OUTPUT
-            echo "ℹ️ dya directory not found"
-          fi
-
-  lint:
-    name: Lint & Format
-    runs-on: ubuntu-latest
-    needs: check-dya
-    if: needs.check-dya.outputs.exists == 'true'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: ${{ env.GO_VERSION }}
-      - name: Run gofmt
-        run: |
-          cd dya
-          gofmt -l . || echo "Formatting issues found"
-
-  build:
-    name: Build
-    runs-on: ubuntu-latest
-    needs: check-dya
-    if: needs.check-dya.outputs.exists == 'true'
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: ${{ env.GO_VERSION }}
-      - name: Build dya-controller
-        run: |
-          go build -v -o dya/bin/dya-controller ./dya/cmd/dya-controller
-      - name: Build dya-cli
-        run: |
-          go build -v -o dya/bin/dya-cli ./dya/cmd/dya-cli
-      - name: Verify binaries
-        run: |
-          if [ -f "dya/bin/dya-controller" ] && [ -f "dya/bin/dya-cli" ]; then
-            echo "✅ Build successful!"
-            ls -la dya/bin/
-          else
-            echo "❌ Build failed"
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "Required DYALEMCHIRZ files are missing."
             exit 1
           fi
 
+  lint:
+    name: Format Check
+    runs-on: ubuntu-latest
+    needs: check-dya
+    if: needs.check-dya.outputs.exists == 'true'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: .go-version
+          cache: true
+          cache-dependency-path: |
+            go.sum
+            dya/go.mod
+
+      - name: Check Go formatting
+        shell: bash
+        run: |
+          files="$(gofmt -l $(find dya -type f -name '*.go'))"
+          if [[ -n "$files" ]]; then
+            echo "Go formatting errors:"
+            echo "$files"
+            exit 1
+          fi
+          echo "Go formatting check passed."
+
+  build:
+    name: Build DYALEMCHIRZ
+    runs-on: ubuntu-latest
+    needs: check-dya
+    if: needs.check-dya.outputs.exists == 'true'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: .go-version
+          cache: true
+          cache-dependency-path: |
+            go.sum
+            dya/go.mod
+
+      - name: Build controller and CLI
+        run: make -C dya build
+
+      - name: Verify binaries
+        shell: bash
+        run: |
+          test -x dya/bin/dya-controller
+          test -x dya/bin/dya-cli
+          ls -lh dya/bin/
+
   test:
-    name: Test
+    name: Test DYALEMCHIRZ
     runs-on: ubuntu-latest
     needs: [check-dya, build]
     if: needs.check-dya.outputs.exists == 'true'
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-go@v5
         with:
-          go-version: ${{ env.GO_VERSION }}
-      - name: Run tests
-        run: |
-          cd dya
-          go test -v ./... 2>/dev/null || echo "ℹ️ No tests found"
+          go-version-file: .go-version
+          cache: true
+          cache-dependency-path: |
+            go.sum
+            dya/go.mod
+
+      - name: Run DYALEMCHIRZ tests
+        run: go test -v ./dya/...
 
   verify-api:
-    name: Verify API
+    name: Verify DYALEMCHIRZ API
     runs-on: ubuntu-latest
     needs: check-dya
     if: needs.check-dya.outputs.exists == 'true'
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-go@v5
         with:
-          go-version: ${{ env.GO_VERSION }}
-      - name: Check API files
-        run: |
-          if [ -d "dya/api" ]; then
-            echo "✅ API directory found"
-            go build -v ./dya/api/... 2>/dev/null || echo "ℹ️ API build skipped"
-          else
-            echo "ℹ️ No API directory"
-          fi
+          go-version-file: .go-version
+          cache: true
+          cache-dependency-path: |
+            go.sum
+            dya/go.mod
+
+      - name: Build API packages
+        run: go build -v ./dya/api/...
