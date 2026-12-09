@@ -51,7 +51,7 @@ jobs:
       - name: Check Go formatting
         shell: bash
         run: |
-          files="$(gofmt -l $(find dya -type f -name '*.go'))"
+          files="$(find dya -type f -name '*.go' -print0 | xargs -0 gofmt -l)"
           if [[ -n "$files" ]]; then
             echo "Go formatting errors:"
             echo "$files"
@@ -75,11 +75,49 @@ jobs:
             go.sum
             dya/go.mod
 
-      - name: Build DYALEMCHIRZ Controller
+      - name: Diagnose Go Workspace
         working-directory: ./dya
+        shell: bash
+        run: |
+          echo "========================================"
+          echo "DYALEMCHIRZ GO WORKSPACE DIAGNOSTICS"
+          echo "========================================"
+
+          echo ""
+          echo "Current directory:"
+          pwd
+
+          echo ""
+          echo "Go version:"
+          go version
+
+          echo ""
+          echo "Go module file:"
+          go env GOMOD
+
+          echo ""
+          echo "Go workspace file:"
+          go env GOWORK
+
+          echo ""
+          echo "Go version environment:"
+          go env GOVERSION
+
+          echo ""
+          echo "Workspace modules:"
+          go list -m
+
+          echo ""
+          echo "========================================"
+
+      - name: Build DYALEMCHIRZ Controller and CLI
+        working-directory: ./dya
+        shell: bash
         run: |
           mkdir -p bin
+
           go build -v -o bin/dya-controller ./cmd/dya-controller
+
           go build -v -o bin/dya-cli ./cmd/dya-cli
 
       - name: Verify binaries
