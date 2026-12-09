@@ -75,8 +75,12 @@ jobs:
             go.sum
             dya/go.mod
 
-      - name: Build controller and CLI
-        run: make -C dya build
+      - name: Build DYALEMCHIRZ Controller
+        working-directory: ./dya
+        run: |
+          mkdir -p bin
+          go build -v -o bin/dya-controller ./cmd/dya-controller
+          go build -v -o bin/dya-cli ./cmd/dya-cli
 
       - name: Verify binaries
         shell: bash
@@ -101,8 +105,9 @@ jobs:
             go.sum
             dya/go.mod
 
-      - name: Run DYALEMCHIRZ tests
-        run: go test -v ./dya/...
+      - name: Test DYALEMCHIRZ
+        working-directory: ./dya
+        run: go test -v ./...
 
   verify-api:
     name: Verify DYALEMCHIRZ API
@@ -121,4 +126,5 @@ jobs:
             dya/go.mod
 
       - name: Build API packages
-        run: go build -v ./dya/api/...
+        working-directory: ./dya
+        run: go build -v ./api/...
